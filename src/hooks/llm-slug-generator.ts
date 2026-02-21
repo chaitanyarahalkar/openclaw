@@ -10,6 +10,9 @@ import {
   resolveAgentWorkspaceDir,
   resolveAgentDir,
 } from "../agents/agent-scope.js";
+import { runCliAgent } from "../agents/cli-runner.js";
+import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "../agents/defaults.js";
+import { isCliProvider, resolveConfiguredModelRef } from "../agents/model-selection.js";
 import { runEmbeddedPiAgent } from "../agents/pi-embedded.js";
 import type { OpenClawConfig } from "../config/config.js";
 
@@ -26,6 +29,11 @@ export async function generateSlugViaLLM(params: {
     const agentId = resolveDefaultAgentId(params.cfg);
     const workspaceDir = resolveAgentWorkspaceDir(params.cfg, agentId);
     const agentDir = resolveAgentDir(params.cfg, agentId);
+    const configuredModel = resolveConfiguredModelRef({
+      cfg: params.cfg,
+      defaultProvider: DEFAULT_PROVIDER,
+      defaultModel: DEFAULT_MODEL,
+    });
 
     // Create a temporary session file for this one-off LLM call
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-slug-"));
@@ -38,18 +46,36 @@ ${params.sessionContent.slice(0, 2000)}
 
 Reply with ONLY the slug, nothing else. Examples: "vendor-pitch", "api-design", "bug-fix"`;
 
-    const result = await runEmbeddedPiAgent({
-      sessionId: `slug-generator-${Date.now()}`,
-      sessionKey: "temp:slug-generator",
-      agentId,
-      sessionFile: tempSessionFile,
-      workspaceDir,
-      agentDir,
-      config: params.cfg,
-      prompt,
-      timeoutMs: 15_000, // 15 second timeout
-      runId: `slug-gen-${Date.now()}`,
-    });
+    const runSessionId = `slug-generator-${Date.now()}`;
+    const runId = `slug-gen-${Date.now()}`;
+    const result = isCliProvider(configuredModel.provider, params.cfg)
+      ? await runCliAgent({
+          sessionId: runSessionId,
+          sessionKey: "temp:slug-generator",
+          agentId,
+          sessionFile: tempSessionFile,
+          workspaceDir,
+          config: params.cfg,
+          prompt,
+          provider: configuredModel.provider,
+          model: configuredModel.model,
+          timeoutMs: 15_000, // 15 second timeout
+          runId,
+        })
+      : await runEmbeddedPiAgent({
+          sessionId: runSessionId,
+          sessionKey: "temp:slug-generator",
+          agentId,
+          sessionFile: tempSessionFile,
+          workspaceDir,
+          agentDir,
+          config: params.cfg,
+          prompt,
+          provider: configuredModel.provider,
+          model: configuredModel.model,
+          timeoutMs: 15_000, // 15 second timeout
+          runId,
+        });
 
     // Extract text from payloads
     if (result.payloads && result.payloads.length > 0) {

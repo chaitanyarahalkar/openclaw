@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { runCliAgent } from "../../agents/cli-runner.js";
+import { getCliSessionId } from "../../agents/cli-session.js";
 import { runWithModelFallback } from "../../agents/model-fallback.js";
 import { isCliProvider } from "../../agents/model-selection.js";
 import { runEmbeddedPiAgent } from "../../agents/pi-embedded.js";
@@ -89,6 +91,10 @@ export async function runMemoryFlushIfNeeded(params: {
     });
   }
   let memoryCompactionCompleted = false;
+  const flushPrompt = resolveMemoryFlushPromptForRun({
+    prompt: memoryFlushSettings.prompt,
+    cfg: params.cfg,
+  });
   const flushSystemPrompt = [
     params.followupRun.run.extraSystemPrompt,
     memoryFlushSettings.systemPrompt,
@@ -99,6 +105,30 @@ export async function runMemoryFlushIfNeeded(params: {
     await runWithModelFallback({
       ...resolveModelFallbackOptions(params.followupRun.run),
       run: (provider, model) => {
+        if (isCliProvider(provider, params.followupRun.run.config)) {
+          const cliSessionId = getCliSessionId(
+            activeSessionEntry ??
+              (params.sessionKey ? activeSessionStore?.[params.sessionKey] : undefined),
+            provider,
+          );
+          return runCliAgent({
+            sessionId: params.followupRun.run.sessionId,
+            sessionKey: params.followupRun.run.sessionKey,
+            agentId: params.followupRun.run.agentId,
+            sessionFile: params.followupRun.run.sessionFile,
+            workspaceDir: params.followupRun.run.workspaceDir,
+            config: params.followupRun.run.config,
+            prompt: flushPrompt,
+            provider,
+            model,
+            thinkLevel: params.followupRun.run.thinkLevel,
+            timeoutMs: params.followupRun.run.timeoutMs,
+            runId: flushRunId,
+            extraSystemPrompt: flushSystemPrompt,
+            ownerNumbers: params.followupRun.run.ownerNumbers,
+            cliSessionId,
+          });
+        }
         const { authProfile, embeddedContext, senderContext } = buildEmbeddedRunContexts({
           run: params.followupRun.run,
           sessionCtx: params.sessionCtx,
@@ -116,10 +146,7 @@ export async function runMemoryFlushIfNeeded(params: {
           ...embeddedContext,
           ...senderContext,
           ...runBaseParams,
-          prompt: resolveMemoryFlushPromptForRun({
-            prompt: memoryFlushSettings.prompt,
-            cfg: params.cfg,
-          }),
+          prompt: flushPrompt,
           extraSystemPrompt: flushSystemPrompt,
           onAgentEvent: (evt) => {
             if (evt.stream === "compaction") {

@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import { resolveAgentModelFallbacksOverride } from "../../agents/agent-scope.js";
+import { runCliAgent } from "../../agents/cli-runner.js";
+import { getCliSessionId } from "../../agents/cli-session.js";
 import { lookupContextTokens } from "../../agents/context.js";
 import { DEFAULT_CONTEXT_TOKENS } from "../../agents/defaults.js";
 import { runWithModelFallback } from "../../agents/model-fallback.js";
+import { isCliProvider } from "../../agents/model-selection.js";
 import { runEmbeddedPiAgent } from "../../agents/pi-embedded.js";
 import { resolveAgentIdFromSessionKey, type SessionEntry } from "../../config/sessions.js";
 import type { TypingMode } from "../../config/types.js";
@@ -136,6 +139,29 @@ export function createFollowupRunner(params: {
             resolveAgentIdFromSessionKey(queued.run.sessionKey),
           ),
           run: (provider, model) => {
+            if (isCliProvider(provider, queued.run.config)) {
+              const cliSessionId = getCliSessionId(
+                sessionEntry ?? (sessionKey ? sessionStore?.[sessionKey] : undefined),
+                provider,
+              );
+              return runCliAgent({
+                sessionId: queued.run.sessionId,
+                sessionKey: queued.run.sessionKey,
+                agentId: queued.run.agentId,
+                sessionFile: queued.run.sessionFile,
+                workspaceDir: queued.run.workspaceDir,
+                config: queued.run.config,
+                prompt: queued.prompt,
+                provider,
+                model,
+                thinkLevel: queued.run.thinkLevel,
+                timeoutMs: queued.run.timeoutMs,
+                runId,
+                extraSystemPrompt: queued.run.extraSystemPrompt,
+                ownerNumbers: queued.run.ownerNumbers,
+                cliSessionId,
+              });
+            }
             const authProfile = resolveRunAuthProfile(queued.run, provider);
             return runEmbeddedPiAgent({
               sessionId: queued.run.sessionId,
