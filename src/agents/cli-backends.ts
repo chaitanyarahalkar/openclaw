@@ -151,6 +151,7 @@ export function resolveCliBackendIds(cfg?: OpenClawConfig): Set<string> {
   const ids = new Set<string>([
     normalizeBackendKey("claude-cli"),
     normalizeBackendKey("codex-cli"),
+    normalizeBackendKey("openai-codex"),
   ]);
   const configured = cfg?.agents?.defaults?.cliBackends ?? {};
   for (const key of Object.keys(configured)) {
@@ -177,6 +178,19 @@ export function resolveCliBackendConfig(
   }
   if (normalized === "codex-cli") {
     const merged = mergeBackendConfig(DEFAULT_CODEX_BACKEND, override);
+    const command = merged.command?.trim();
+    if (!command) {
+      return null;
+    }
+    return { id: normalized, config: { ...merged, command } };
+  }
+  if (normalized === "openai-codex") {
+    // Route the OpenAI Codex provider through the Codex CLI backend.
+    // This allows existing `codex-cli` backend overrides to apply globally,
+    // while still permitting a provider-specific `openai-codex` override.
+    const codexOverride = pickBackendConfig(configured, "codex-cli");
+    const mergedWithCodex = mergeBackendConfig(DEFAULT_CODEX_BACKEND, codexOverride);
+    const merged = mergeBackendConfig(mergedWithCodex, override);
     const command = merged.command?.trim();
     if (!command) {
       return null;

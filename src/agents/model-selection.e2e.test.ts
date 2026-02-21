@@ -6,6 +6,7 @@ import {
   resolveConfiguredModelRef,
   buildModelAliasIndex,
   normalizeProviderId,
+  isCliProvider,
   modelKey,
 } from "./model-selection.js";
 
@@ -18,6 +19,13 @@ describe("model-selection", () => {
       expect(normalizeProviderId("OpenCode-Zen")).toBe("opencode");
       expect(normalizeProviderId("qwen")).toBe("qwen-portal");
       expect(normalizeProviderId("kimi-code")).toBe("kimi-coding");
+    });
+  });
+
+  describe("isCliProvider", () => {
+    it("treats openai-codex as a CLI-backed provider", () => {
+      expect(isCliProvider("openai-codex")).toBe(true);
+      expect(isCliProvider("OpenAI-Codex")).toBe(true);
     });
   });
 

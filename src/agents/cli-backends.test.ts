@@ -33,4 +33,37 @@ describe("resolveCliBackendConfig reliability merge", () => {
     expect(resolved?.config.reliability?.watchdog?.resume?.maxMs).toBe(180_000);
     expect(resolved?.config.reliability?.watchdog?.fresh?.noOutputTimeoutRatio).toBe(0.8);
   });
+
+  it("routes openai-codex through codex backend defaults", () => {
+    const resolved = resolveCliBackendConfig("openai-codex");
+
+    expect(resolved).not.toBeNull();
+    expect(resolved?.id).toBe("openai-codex");
+    expect(resolved?.config.command).toBe("codex");
+    expect(resolved?.config.output).toBe("jsonl");
+  });
+
+  it("lets openai-codex inherit codex-cli overrides, then apply provider-specific overrides", () => {
+    const cfg = {
+      agents: {
+        defaults: {
+          cliBackends: {
+            "codex-cli": {
+              command: "/usr/local/bin/codex-custom",
+              args: ["exec", "--json"],
+            },
+            "openai-codex": {
+              args: ["exec", "--json", "--sandbox", "workspace-write"],
+            },
+          },
+        },
+      },
+    } as unknown as OpenClawConfig;
+
+    const resolved = resolveCliBackendConfig("openai-codex", cfg);
+
+    expect(resolved).not.toBeNull();
+    expect(resolved?.config.command).toBe("/usr/local/bin/codex-custom");
+    expect(resolved?.config.args).toEqual(["exec", "--json", "--sandbox", "workspace-write"]);
+  });
 });
